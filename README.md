@@ -43,11 +43,15 @@ This is a Todo app with CRUD functionality using browser localStorage.
 ## Setup
 
 1. Install dependencies:
-   - `npm install`
+   - `npm ci` (preferred for a clean, reproducible install)
 2. Start dev server:
    - `npm run dev`
 3. Build check:
    - `npm run build`
+4. Run tests:
+   - `npm run test`
+5. Run lint:
+   - `npm run lint`
 
 ## Deliverables
 
@@ -81,7 +85,7 @@ Create the following before finishing:
 3. Normalize and validate todo data boundaries
 4. Refactor state updates to avoid hidden side effects
 5. Add tests around storage + CRUD behavior
-6. Run final checks (`npm run build` and test command)
+6. Run final checks (`npm run build`, `npm run test`, `npm run lint`)
 
 ## Discussion Prompts (for debrief)
 
@@ -91,4 +95,3 @@ Be ready to explain:
 - What you deliberately did not fix due to time limits
 - How AI accelerated your work
 - One AI suggestion you rejected and why
-

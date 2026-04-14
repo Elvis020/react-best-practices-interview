@@ -1,12 +1,22 @@
-import { useRef } from "react"
+import { useRef, type FormEvent } from "react"
 
-export default function AddTodo({ onAdd }: any) {
-  const inputRef: any = useRef()
+type AddTodoProps = {
+  onAdd: (text: string) => void
+}
 
-  const handleSubmit = (e: any) => {
+export default function AddTodo({ onAdd }: AddTodoProps) {
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    onAdd(inputRef.current.value)
-    inputRef.current.value = ""
+
+    const value = inputRef.current?.value.trim() ?? ""
+    if (!value) return
+
+    onAdd(value)
+    if (inputRef.current) {
+      inputRef.current.value = ""
+    }
   }
 
   return (
@@ -24,4 +34,3 @@ export default function AddTodo({ onAdd }: any) {
     </form>
   )
 }
-

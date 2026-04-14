@@ -1,93 +1,167 @@
-import { useState, useEffect } from "react"
-import { todos as globalTodos, syncTodos, idCounter } from "./globals"
-import { loadFromStorage, saveToStorage } from "./storage"
+import { useEffect, useMemo, useState, type ChangeEvent } from "react"
+import {
+  loadFromStorage,
+  markTodosActedOn,
+  restoreSeedData,
+  saveToStorage,
+} from "./storage"
 import TodoList from "./components/TodoList"
 import AddTodo from "./components/AddTodo"
+import { seedTodos } from "./seedData"
+import {
+  type Filter,
+  getTodoId,
+  getTodoText,
+  idsMatch,
+  isTodoCompleted,
+  type Todo,
+  type TodoId,
+} from "./todo"
 
-let editingId: any = null
-let todoCount: any = 0
+function getFilterButtonStyle(current: Filter, button: Filter) {
+  const isActive = current === button
+  return {
+    padding: "6px 12px",
+    border: "1px solid",
+    borderColor: isActive ? "#1d4ed8" : "#d1d5db",
+    background: isActive ? "#dbeafe" : "#fff",
+    color: isActive ? "#1e3a8a" : "#111827",
+    fontWeight: isActive ? 600 : 400,
+  } as const
+}
 
 function App() {
-  const [todos, setTodos]: any = useState([])
-  const [filter, setFilter]: any = useState("all")
-  const [searchQuery, setSearchQuery]: any = useState("")
+  const [todos, setTodos] = useState<Todo[]>([])
+  const [filter, setFilter] = useState<Filter>("all")
+  const [searchQuery, setSearchQuery] = useState("")
 
   useEffect(() => {
-    const stored: any = loadFromStorage()
-    setTodos(stored)
-    syncTodos(stored)
-    todoCount = stored.length
+    const stored = loadFromStorage()
+    const safeTodos = Array.isArray(stored) ? (stored as Todo[]) : []
+
+    setTodos(safeTodos)
   }, [])
 
-  const addTodo = (text: any) => {
-    const newTodo: any = {
-      _id: Date.now(),
-      name: text,
+  const addTodo = (text: string) => {
+    const value = text.trim()
+    if (!value) return
+
+    const newTodo: Todo = {
+      id: Date.now(),
+      title: value,
+      completed: false,
       done: false,
-      createdAt: new Date(),
+      isDone: false,
+      createdAt: new Date().toISOString(),
     }
 
-    todos.push(newTodo)
-    syncTodos(todos)
-    todoCount++
-    setTodos([...todos])
-    saveToStorage(todos)
-  }
-
-  const deleteTodo = (id: any) => {
-    const updated = todos.filter(
-      (t: any) => t.id == id || t._id == id || t.identifier == id,
-    )
-    setTodos(updated)
-    saveToStorage(updated)
-  }
-
-  const toggleTodo = (id: any) => {
-    todos.forEach((t: any) => {
-      if (t.id == id || t._id == id || t.identifier == id) {
-        t.completed = !t.completed
-        t.done = !t.done
-        t.isDone = !t.isDone
-      }
+    setTodos((prev) => {
+      const updated = [...prev, newTodo]
+      markTodosActedOn()
+      saveToStorage(updated)
+      return updated
     })
-    setTodos([...todos])
-    saveToStorage(todos)
   }
 
-  const updateTodo = (id: any, text: any) => {
-    const todo = todos.find(
-      (t: any) => t.id == id || t._id == id || t.identifier == id,
-    )
-    todo.title = text
-    todo.name = text
-    todo.text = text
-    editingId = null
-    setTodos([...todos])
-    saveToStorage(todos)
+  const deleteTodo = (id: TodoId) => {
+    setTodos((prev) => {
+      const updated = prev.filter((todo) => {
+        if (!idsMatch(getTodoId(todo), id)) return true
+        return isTodoCompleted(todo)
+      })
+      if (updated.length !== prev.length) {
+        markTodosActedOn()
+      }
+      saveToStorage(updated)
+      return updated
+    })
   }
 
-  const getFilteredTodos = () => {
+  const toggleTodo = (id: TodoId) => {
+    setTodos((prev) => {
+      let didChange = false
+      const updated = prev.map((todo) => {
+        if (!idsMatch(getTodoId(todo), id)) return todo
+
+        const nextCompleted = !isTodoCompleted(todo)
+        didChange = true
+        return {
+          ...todo,
+          completed: nextCompleted,
+          done: nextCompleted,
+          isDone: nextCompleted,
+        }
+      })
+
+      if (didChange) {
+        markTodosActedOn()
+      }
+      saveToStorage(updated)
+      return updated
+    })
+  }
+
+  const updateTodo = (id: TodoId, text: string) => {
+    const value = text.trim()
+    if (!value) return
+
+    setTodos((prev) => {
+      let didChange = false
+      const updated = prev.map((todo) => {
+        if (!idsMatch(getTodoId(todo), id)) return todo
+        if (isTodoCompleted(todo)) return todo
+
+        didChange = true
+        return {
+          ...todo,
+          title: value,
+          name: value,
+          text: value,
+        }
+      })
+
+      if (didChange) {
+        markTodosActedOn()
+      }
+      saveToStorage(updated)
+      return updated
+    })
+  }
+
+  const filteredTodos = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
     let result = todos
 
-    if (searchQuery) {
-      result = result.filter(
-        (t: any) =>
-          t.title.includes(searchQuery) || t.name.includes(searchQuery),
+    if (query) {
+      result = result.filter((todo) =>
+        getTodoText(todo).toLowerCase().includes(query),
       )
     }
 
     if (filter === "active") {
-      return result.filter((t: any) => !t.completed && !t.done)
-    } else if (filter === "completed") {
-      return result.filter((t: any) => t.completed || t.done)
+      return result.filter((todo) => !isTodoCompleted(todo))
+    }
+
+    if (filter === "completed") {
+      return result.filter((todo) => isTodoCompleted(todo))
     }
 
     return result
+  }, [filter, searchQuery, todos])
+
+  const completedCount = todos.filter((todo) => isTodoCompleted(todo)).length
+  const visibleCount = filteredTodos.length
+
+  const handleSearchChange = (e: ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value)
   }
 
-  const completedCount = todos.filter(
-    (t: any) => t.completed || t.done || t.isDone,
-  ).length
+  const handleRestoreSeedData = () => {
+    restoreSeedData(seedTodos)
+    setTodos(loadFromStorage() as Todo[])
+    setFilter("all")
+    setSearchQuery("")
+  }
 
   return (
     <div
@@ -104,7 +178,7 @@ function App() {
         type="text"
         placeholder="Search todos..."
         value={searchQuery}
-        onChange={(e: any) => setSearchQuery(e.target.value)}
+        onChange={handleSearchChange}
         style={{
           width: "100%",
           padding: "8px",
@@ -116,13 +190,34 @@ function App() {
       <AddTodo onAdd={addTodo} />
 
       <div style={{ marginBottom: "16px", display: "flex", gap: "8px" }}>
-        <button onClick={() => setFilter("all")}>All</button>
-        <button onClick={() => setFilter("active")}>Active</button>
-        <button onClick={() => setFilter("completed")}>Completed</button>
+        <button
+          onClick={() => setFilter("all")}
+          style={getFilterButtonStyle(filter, "all")}
+        >
+          All
+        </button>
+        <button
+          onClick={() => setFilter("active")}
+          style={getFilterButtonStyle(filter, "active")}
+        >
+          Active
+        </button>
+        <button
+          onClick={() => setFilter("completed")}
+          style={getFilterButtonStyle(filter, "completed")}
+        >
+          Completed
+        </button>
+        <button onClick={handleRestoreSeedData}>Restore Seed Data</button>
       </div>
 
+      <p style={{ marginTop: 0, marginBottom: "12px", color: "#4b5563" }}>
+        Showing <strong>{filter}</strong> todos ({visibleCount} of {todos.length}
+        ).
+      </p>
+
       <TodoList
-        todos={getFilteredTodos()}
+        todos={filteredTodos}
         onDelete={deleteTodo}
         onToggle={toggleTodo}
         onUpdate={updateTodo}
@@ -137,14 +232,11 @@ function App() {
           gap: "16px",
         }}
       >
-        <span>Total (global): {globalTodos.length}</span>
+        <span>Total: {todos.length}</span>
         <span>Completed: {completedCount}</span>
-        <span>Count (module var): {todoCount}</span>
-        <span>Next id: {idCounter}</span>
       </div>
     </div>
   )
 }
 
 export default App
-

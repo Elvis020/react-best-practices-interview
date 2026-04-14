@@ -1,19 +1,46 @@
-import { useState } from "react"
+import { useEffect, useState, type ChangeEvent } from "react"
+import { getTodoId, getTodoText, isTodoCompleted, type Todo, type TodoId } from "../todo"
 
-export default function TodoItem({ todo, onDelete, onToggle, onUpdate }: any) {
+type TodoItemProps = {
+  todo: Todo
+  onDelete: (id: TodoId) => void
+  onToggle: (id: TodoId) => void
+  onUpdate: (id: TodoId, text: string) => void
+}
+
+export default function TodoItem({
+  todo,
+  onDelete,
+  onToggle,
+  onUpdate,
+}: TodoItemProps) {
   const [isEditing, setIsEditing] = useState(false)
+  const todoId = getTodoId(todo)
+  const displayText = getTodoText(todo).trim() || "(Untitled todo)"
+  const isCompleted = isTodoCompleted(todo)
+  const [editText, setEditText] = useState(displayText)
 
-  const [editText, setEditText]: any = useState(
-    todo.title || todo.name || todo.text,
-  )
-
-  const isCompleted = todo.completed || todo.done || todo.isDone
-
-  const displayText = todo.title || todo.name || todo.text
+  useEffect(() => {
+    if (!isEditing) {
+      setEditText(displayText)
+    }
+  }, [displayText, isEditing])
 
   const handleSave = () => {
-    onUpdate(todo.id || todo._id || todo.identifier, editText)
+    const next = editText.trim()
+    if (todoId == null || !next || isCompleted) return
+
+    onUpdate(todoId, next)
     setIsEditing(false)
+  }
+
+  const handleCancel = () => {
+    setEditText(displayText)
+    setIsEditing(false)
+  }
+
+  const handleEditChange = (e: ChangeEvent<HTMLInputElement>) => {
+    setEditText(e.target.value)
   }
 
   return (
@@ -32,25 +59,39 @@ export default function TodoItem({ todo, onDelete, onToggle, onUpdate }: any) {
       <input
         type="checkbox"
         checked={!!isCompleted}
-        onChange={() => onToggle(todo.id || todo._id || todo.identifier)}
+        onChange={() => {
+          if (todoId != null) onToggle(todoId)
+        }}
+        disabled={todoId == null}
       />
 
       {isEditing ? (
         <>
           <input
             value={editText}
-            onChange={(e: any) => setEditText(e.target.value)}
+            onChange={handleEditChange}
             style={{ flex: 1, padding: "4px" }}
           />
           <button onClick={handleSave}>Save</button>
-          <button onClick={() => setIsEditing(false)}>Cancel</button>
+          <button onClick={handleCancel}>Cancel</button>
         </>
       ) : (
         <>
           <span style={{ flex: 1 }}>{displayText}</span>
-          <button onClick={() => setIsEditing(true)}>Edit</button>
           <button
-            onClick={() => onDelete(todo.id || todo._id || todo.identifier)}
+            onClick={() => {
+              setEditText(displayText)
+              setIsEditing(true)
+            }}
+            disabled={todoId == null || isCompleted}
+          >
+            Edit
+          </button>
+          <button
+            onClick={() => {
+              if (todoId != null) onDelete(todoId)
+            }}
+            disabled={todoId == null || isCompleted}
           >
             Delete
           </button>
@@ -59,4 +100,3 @@ export default function TodoItem({ todo, onDelete, onToggle, onUpdate }: any) {
     </li>
   )
 }
-
